@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offerte Lavoro – Altre Città d'Italia</title>
+  <link rel="stylesheet" href="jobs.css">
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <span class="header-brand">🔍 Job Board di Ilari</span>
+    <nav>
+      <a href="torino-piemonte.html">📍 Piemonte & Torino</a>
+      <a href="altre-citta.html" class="active">🇮🇹 Altre Città</a>
+    </nav>
+  </div>
+</header>
+
+<div class="filter-section">
+  <div class="filter-row" id="filterCat">
+    <span class="filter-label">Categoria:</span>
+  </div>
+  <div class="filter-row" id="filterCity">
+    <span class="filter-label">Città:</span>
+  </div>
+  <div class="filter-row" id="filterWt">
+    <span class="filter-label">Modalità:</span>
+  </div>
+</div>
+
+<main>
+  <p class="job-count" id="jobCount"></p>
+  <div class="job-grid" id="jobGrid"></div>
+</main>
+
+<script src="jobs-data.js"></script>
+<script>
+const PIEMONTE_CITIES = new Set([
+  'Torino','Moncalieri','Leini','Volpiano','Torrazza Piemonte',
+  'Settimo Torinese','Orbassano','Piossasco','Airasca','Pianezza',
+  'Pinerolo','Villar Perosa','Rosta','Caselle Torinese','Rivoli',
+  'Grugliasco','Nichelino','Robassomero','Rivalta di Torino',
+  'Gassino Torinese','Cambiano','Novara','Galliate',
+  'Alessandria','Serravalle Scrivia','Arquata Scrivia',
+  'Asti','Cuneo','Biella','Verbania','Vercelli','Piemonte, Italia',
+  'Chivasso','Carmagnola','Collegno','Venaria Reale','Susa',
+  'Chieri','Bra','Alba','Mondovì','Saluzzo','Ivrea',
+  'Borgomanero','Borgosesia','Acqui Terme','Casale Monferrato'
+]);
+
+function getCategory(jf) {
+  if (!jf) return 'Altro';
+  const f = jf.split(',')[0].trim();
+  if (f.includes('Human Resources')) return 'HR';
+  if (f.includes('Information Technology')) return 'IT';
+  if (f.includes('Engineering')) return 'Ingegneria';
+  if (f.includes('Education')) return 'Istruzione';
+  if (f.includes('Health')) return 'Sanità';
+  if (f.includes('Sales')) return 'Vendite';
+  if (f.includes('Management')) return 'Management';
+  if (f.includes('Administrative')) return 'Amministrazione';
+  if (f.includes('Consulting') || f.includes('Business')) return 'Consulenza';
+  if (f.includes('Accounting') || f.includes('Finance')) return 'Finanza';
+  if (f.includes('Marketing') || f.includes('Advertising')) return 'Marketing';
+  if (f.includes('Manufacturing') || f.includes('Production')) return 'Produzione';
+  return 'Altro';
+}
+
+function getWt(wt) {
+  const v = (wt || '').toLowerCase();
+  if (v.includes('remote')) return 'Remoto';
+  if (v.includes('hybrid')) return 'Ibrido';
+  if (v.includes('on-site') || v.includes('onsite') || v.includes('in person')) return 'In sede';
+  return 'Altro';
+}
+
+function wtClass(norm) {
+  if (norm === 'Remoto') return 'badge-remote';
+  if (norm === 'Ibrido') return 'badge-hybrid';
+  if (norm === 'In sede') return 'badge-onsite';
+  return 'badge-other';
+}
+
+function slLabel(sl) {
+  if (!sl || sl === 'Not Applicable') return '';
+  const map = {
+    'Entry level': 'Junior', 'Mid-Senior level': 'Mid-Senior',
+    'Associate': 'Associate', 'Director': 'Director',
+    'Executive': 'Executive', 'Internship': 'Stage',
+  };
+  return map[sl] || sl;
+}
+
+function escHtml(s) {
+  return String(s || '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function getJobWt(job) {
+  if (!job.wt || !job.wt.length) return 'Altro';
+  return getWt(job.wt[0]);
+}
+
+// All non-Piemonte jobs
+const allJobs = window.JOBS_DATA.filter(j => !PIEMONTE_CITIES.has(j.location));
+
+// ── City filter logic ──────────────────────────────────
+const CITY_THRESHOLD = 15;
+
+const cityCounts = {};
+allJobs.forEach(j => {
+  const c = j.location || 'Sconosciuta';
+  cityCounts[c] = (cityCounts[c] || 0) + 1;
+});
+
+const topCities = Object.entries(cityCounts)
+  .filter(([, c]) => c >= CITY_THRESHOLD)
+  .sort((a, b) => b[1] - a[1])
+  .map(([name]) => name);
+
+const topCitiesSet = new Set(topCities);
+
+function getCityGroup(loc) {
+  return topCitiesSet.has(loc) ? loc : 'Altra';
+}
+
+// ── Category counts ──────────────────────────────────
+const catCounts = {};
+allJobs.forEach(j => {
+  const c = getCategory(j.jobFunction);
+  catCounts[c] = (catCounts[c] || 0) + 1;
+});
+const categories = Object.entries(catCounts).sort((a,b) => b[1]-a[1]).map(([n,c]) => ({name:n,count:c}));
+
+// ── Workplace counts ──────────────────────────────────
+const wtCounts = {};
+allJobs.forEach(j => {
+  const w = getJobWt(j);
+  wtCounts[w] = (wtCounts[w] || 0) + 1;
+});
+const WP_ORDER = ['In sede','Ibrido','Remoto','Altro'];
+const wtOptions = WP_ORDER.filter(w => wtCounts[w]);
+
+// ── Active filters ──────────────────────────────────
+let activeCategory = 'ALL';
+let activeCity = 'ALL';
+let activeWt = 'ALL';
+
+function applyFilters() {
+  return allJobs.filter(j => {
+    const catOk = activeCategory === 'ALL' || getCategory(j.jobFunction) === activeCategory;
+    const cityOk = activeCity === 'ALL' || getCityGroup(j.location) === activeCity;
+    const wtOk   = activeWt === 'ALL' || getJobWt(j) === activeWt;
+    return catOk && cityOk && wtOk;
+  });
+}
+
+function renderCards(jobs) {
+  const grid = document.getElementById('jobGrid');
+  const count = document.getElementById('jobCount');
+  count.textContent = jobs.length + ' offert' + (jobs.length === 1 ? 'a' : 'e') + ' trovat' + (jobs.length === 1 ? 'a' : 'e');
+
+  if (jobs.length === 0) {
+    grid.innerHTML = '<div class="no-results"><h3>Nessun risultato</h3><p>Prova a cambiare il filtro.</p></div>';
+    return;
+  }
+
+  grid.innerHTML = jobs.map(j => {
+    const wt = j.wt && j.wt.length ? j.wt[0] : '';
+    const wtNorm = getJobWt(j);
+    const wtBadge = wt ? `<span class="badge ${wtClass(wtNorm)}">${escHtml(wtNorm)}</span>` : '';
+    const slBadge = slLabel(j.sl) ? `<span class="badge badge-sl">${escHtml(slLabel(j.sl))}</span>` : '';
+    const etBadge = j.et ? `<span class="badge badge-et">${escHtml(j.et)}</span>` : '';
+    const salaryHtml = j.salary ? `<div class="card-salary">💰 ${escHtml(j.salary)}</div>` : '';
+    const logoHtml = j.companyLogo
+      ? `<img class="company-logo" src="${escHtml(j.companyLogo)}" alt="${escHtml(j.companyName)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+      : '';
+    const placeholderHtml = `<div class="logo-placeholder" ${j.companyLogo ? 'style="display:none"' : ''}>🏢</div>`;
+
+    return `
+    <article class="job-card">
+      <div class="card-header">
+        ${logoHtml}${placeholderHtml}
+        <div class="title-block">
+          <div class="company-name">${escHtml(j.companyName)}</div>
+          <div class="job-title">${escHtml(j.title)}</div>
+        </div>
+      </div>
+      <div class="badges">${wtBadge}${slBadge}${etBadge}</div>
+      <div class="card-meta">
+        <span class="meta-item">📍 ${escHtml(j.location)}</span>
+      </div>
+      <p class="card-desc">${escHtml(j.desc)}</p>
+      ${salaryHtml}
+      <a class="apply-btn" href="${escHtml(j.link)}" target="_blank" rel="noopener noreferrer">
+        Candidati →
+      </a>
+    </article>`;
+  }).join('');
+}
+
+function refreshPillCounts() {
+  // Update city counts based on active category + wt filters
+  const preCity = allJobs.filter(j => {
+    const catOk = activeCategory === 'ALL' || getCategory(j.jobFunction) === activeCategory;
+    const wtOk  = activeWt === 'ALL' || getJobWt(j) === activeWt;
+    return catOk && wtOk;
+  });
+
+  document.querySelectorAll('#filterCity .pill').forEach(p => {
+    const cg = p.dataset.city;
+    if (cg === 'ALL') { p.querySelector('.count').textContent = preCity.length; return; }
+    const n = cg === 'Altra'
+      ? preCity.filter(j => !topCitiesSet.has(j.location)).length
+      : preCity.filter(j => j.location === cg).length;
+    p.querySelector('.count').textContent = n;
+  });
+}
+
+// ── Build filter pill rows ──────────────────────────────────
+function buildFilterRow(barId, pills, activeKey, dataAttr, onSelect) {
+  const bar = document.getElementById(barId);
+  pills.forEach(({ label, value, count }) => {
+    const p = document.createElement('button');
+    p.className = 'pill' + (value === 'ALL' ? ' active' : '');
+    p.dataset[dataAttr] = value;
+    p.innerHTML = `${escHtml(label)} <span class="count">${count}</span>`;
+    p.addEventListener('click', () => {
+      bar.querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      onSelect(value);
+      refreshPillCounts();
+      renderCards(applyFilters());
+    });
+    bar.appendChild(p);
+  });
+}
+
+// Category pills
+buildFilterRow(
+  'filterCat',
+  [{ label: 'Tutte', value: 'ALL', count: allJobs.length },
+   ...categories.map(c => ({ label: c.name, value: c.name, count: c.count }))],
+  activeCategory, 'cat',
+  v => { activeCategory = v; }
+);
+
+// City pills
+const cityAltraCount = allJobs.filter(j => !topCitiesSet.has(j.location)).length;
+buildFilterRow(
+  'filterCity',
+  [{ label: 'Tutte le città', value: 'ALL', count: allJobs.length },
+   ...topCities.map(city => ({ label: city, value: city, count: cityCounts[city] })),
+   { label: 'Altra', value: 'Altra', count: cityAltraCount }],
+  activeCity, 'city',
+  v => { activeCity = v; }
+);
+
+// Workplace pills
+buildFilterRow(
+  'filterWt',
+  [{ label: 'Tutte le modalità', value: 'ALL', count: allJobs.length },
+   ...wtOptions.map(w => ({ label: w, value: w, count: wtCounts[w] }))],
+  activeWt, 'wt',
+  v => { activeWt = v; }
+);
+
+renderCards(allJobs);
+</script>
+</body>
+</html>
